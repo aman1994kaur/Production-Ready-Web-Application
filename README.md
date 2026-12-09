@@ -36,6 +36,7 @@ Mock data persists in `localStorage`. Run `__resetMockDb()` in the browser conso
 | `npm test`              | Run unit, component and journey tests once                    |
 | `npm run test:watch`    | Tests in watch mode                                           |
 | `npm run test:coverage` | Tests with coverage report in `coverage/`                     |
+| `npm run e2e`           | Browser end-to-end tests (Playwright, desktop + mobile)       |
 | `npm run lint`          | ESLint (TypeScript, React hooks, jsx-a11y, import boundaries) |
 | `npm run format`        | Prettier (with Tailwind class sorting)                        |
 | `npm run typecheck`     | `tsc --noEmit`                                                |
@@ -66,18 +67,18 @@ validated at startup by `src/config/env.ts`, so a misconfigured build fails imme
 
 ## Tech stack
 
-| Concern            | Choice                                                        |
-| ------------------ | ------------------------------------------------------------- |
-| UI                 | React 19, TypeScript (strict)                                 |
-| Build / dev        | Vite 8                                                        |
-| Routing            | React Router 7 (data router, lazy routes)                     |
-| Server state       | TanStack Query 5                                              |
-| Client state       | Zustand 5 (session, toasts) + URL params                      |
-| Forms & validation | React Hook Form + Zod 4 (shared with API contracts)           |
-| Styling            | Tailwind CSS 4 with design tokens                             |
-| Mock API           | MSW 2 (browser + Node)                                        |
-| Tests              | Vitest 4, Testing Library, jsdom                              |
-| Quality            | ESLint 9 (typescript-eslint, react-hooks, jsx-a11y), Prettier |
+| Concern            | Choice                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------- |
+| UI                 | React 19, TypeScript (strict)                                                      |
+| Build / dev        | Vite 8                                                                             |
+| Routing            | React Router 7 (data router, lazy routes)                                          |
+| Server state       | TanStack Query 5                                                                   |
+| Client state       | Zustand 5 (session, toasts) + URL params                                           |
+| Forms & validation | React Hook Form + Zod 4 (shared with API contracts)                                |
+| Styling            | Tailwind CSS 4 with design tokens                                                  |
+| Mock API           | MSW 2 (browser + Node)                                                             |
+| Tests              | Vitest 4, Testing Library, jsdom                                                   |
+| Quality            | ESLint 9 (typescript-eslint, react-hooks, jsx-a11y), Prettier, Husky + lint-staged |
 
 ## Architecture
 
@@ -129,7 +130,7 @@ Key points:
 
 ### Testing
 
-41 tests (~84% line coverage) in three layers:
+47 Vitest tests (~84% line coverage) plus 10 Playwright browser tests, in five layers:
 
 - **Unit**: HTTP client (envelopes, errors, 401 refresh and de-duplication, contract validation,
   network failures), domain logic, form schema, permissions, utilities.
@@ -138,7 +139,12 @@ Key points:
   linked via `aria-describedby`, normalised submission, server errors mapped to fields).
 - **Journeys** (`src/app/journeys.test.tsx`, real route tree against MSW): login redirect and
   return, bad credentials, create → detail → list, delete with confirmation, permission-blocked
-  route, 404 product, silent token refresh, unrecoverable session, sign out.
+  route, 404 product, silent token refresh, unrecoverable session, sign out, edit product.
+- **Accessibility** (`src/app/accessibility.test.tsx`): axe-core scans login, dashboard, list,
+  form with errors, and detail with the delete dialog open; fails on any serious/critical issue.
+- **Browser end-to-end** (`e2e/`, Playwright, desktop and mobile Chromium, against the production
+  demo build): login redirect, session survives reload, search, create → edit → delete, and an axe
+  scan including colour contrast.
 
 ### Performance
 
@@ -161,12 +167,12 @@ runs in CI.
 ## Workflow
 
 Git with feature branches merged into `main` through pull requests, Conventional Commits, and
-CI on every PR (`.github/workflows/ci.yml`: lint → format → typecheck → tests with coverage → build).
+CI on every PR (`.github/workflows/ci.yml`: lint → format → typecheck → tests with coverage → build,
+plus a separate Playwright job). A Husky pre-commit hook runs ESLint and Prettier on staged files.
 See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Known limitations and next steps
 
-- End-to-end browser tests (Playwright) against the deployed demo build.
 - Optimistic updates for edits once the backend's conflict behaviour is known.
 - Internationalisation (strings are inline; currency and dates already go through `Intl`).
 - Move the refresh token to an httpOnly cookie when the backend supports it (ADR 0005).

@@ -9,6 +9,7 @@
 ## Checklist
 
 - [ ] `npm run validate` passes locally (lint, format, typecheck, tests, build)
+- [ ] `npm run e2e` passes (browser tests)
 - [ ] Tests added or updated for new behaviour
 - [ ] Loading, empty and error states handled
 - [ ] Keyboard and screen-reader behaviour checked

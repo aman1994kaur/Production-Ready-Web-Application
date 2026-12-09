@@ -13,7 +13,7 @@
 
 ## Pull requests
 
-1. Run `npm run validate` before pushing.
+1. Run `npm run validate` and `npm run e2e` before pushing. (The pre-commit hook already lints and formats the files you commit.)
 2. Fill in the PR template (what, why, how to test).
 3. At least one approving review; CI (`.github/workflows/ci.yml`) must pass.
 4. Squash or merge-commit; delete the branch after merge.
