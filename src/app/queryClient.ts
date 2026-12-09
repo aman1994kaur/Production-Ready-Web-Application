@@ -1,21 +1,20 @@
-import { MutationCache, QueryClient } from '@tanstack/react-query';
+/**
+ * REACT QUERY SETTINGS for the whole app.
+ * React Query fetches server data, caches it, and re-fetches it when it may be out of date.
+ */
+import { QueryClient } from '@tanstack/react-query';
 import { isApiError } from '@/lib/api';
-
-const MAX_RETRIES = 2;
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
       queries: {
-        staleTime: 30_000,
-        gcTime: 5 * 60_000,
-        refetchOnWindowFocus: true,
-        // Only retry transient failures; a 404 or 403 won't fix itself.
-        retry: (failureCount, error) =>
-          isApiError(error) && error.isRetryable && failureCount < MAX_RETRIES,
+        staleTime: 30 * 1000, // data counts as fresh for 30 seconds (no re-fetch in that time)
+        refetchOnWindowFocus: true, // coming back to the tab refreshes stale data
+        // Retry up to 2 times, but only for temporary problems (network, timeout, server error).
+        retry: (failureCount, error) => isApiError(error) && error.isRetryable && failureCount < 2,
       },
-      mutations: { retry: false },
+      mutations: { retry: false }, // never repeat a create/update/delete automatically
     },
-    mutationCache: new MutationCache(),
   });
 }

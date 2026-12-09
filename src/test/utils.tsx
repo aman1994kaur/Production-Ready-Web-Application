@@ -1,3 +1,10 @@
+/**
+ * TEST HELPERS
+ *   renderWithProviders(<Component />)  draw one component with everything it needs (router, React Query)
+ *   renderApp('/products')              draw the WHOLE app at a URL, for user-journey tests
+ *   signInAs('viewer')                  sign in through the mock API before a test
+ * Each returns `user` (from user-event) to click and type like a real person.
+ */
 import { QueryClient } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

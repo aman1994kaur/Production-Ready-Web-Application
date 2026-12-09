@@ -1,3 +1,8 @@
+/**
+ * MOCK PRODUCT ENDPOINTS: list (search/filter/sort/paginate), get, create, update, delete,
+ * plus the categories list. Each handler first checks the token and the user's permission,
+ * exactly like the real backend must, so the frontend's error handling gets exercised too.
+ */
 import { delay, http } from 'msw';
 import type { Role } from '@/features/auth';
 import { hasPermission, type Permission } from '@/features/auth';
