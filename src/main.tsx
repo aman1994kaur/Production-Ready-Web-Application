@@ -1,25 +1,37 @@
+/**
+ * ENTRY POINT: the first file that runs (index.html loads it).
+ * ------------------------------------------------------------
+ * 1. If mocks are enabled (VITE_ENABLE_MOCKS=true), start the fake API (MSW) first,
+ *    so no request can reach the network before the fake API is ready.
+ * 2. Then load the App and draw it inside <div id="root"> in index.html.
+ *
+ * The mock code is loaded with `import()` only when needed. In production builds
+ * (VITE_ENABLE_MOCKS=false) the build tool sees this can never run and leaves it out entirely.
+ */
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/index.css';
 
-async function enableMocking(): Promise<void> {
-  // Compared against the raw string so Vite can drop the whole mocks chunk from builds that disable it.
+async function startMockApiIfEnabled(): Promise<void> {
   if (import.meta.env.VITE_ENABLE_MOCKS !== 'true') return;
   const { worker } = await import('./mocks/browser');
-  await worker.start({ onUnhandledRequest: 'bypass', quiet: import.meta.env.PROD });
+  // 'bypass' = requests we don't fake (fonts, images...) go to the real network.
+  await worker.start({ onUnhandledRequest: 'bypass' });
 }
 
-async function bootstrap(): Promise<void> {
-  await enableMocking();
-  // App is imported after mocks start so no request can slip past the service worker.
+async function start(): Promise<void> {
+  await startMockApiIfEnabled();
   const { App } = await import('./app/App');
-  const root = document.getElementById('root');
-  if (!root) throw new Error('Root element #root not found');
-  createRoot(root).render(
+
+  const rootElement = document.getElementById('root');
+  if (!rootElement) throw new Error('Could not find <div id="root"> in index.html');
+
+  // StrictMode runs extra checks in development to catch common mistakes (no effect in production).
+  createRoot(rootElement).render(
     <StrictMode>
       <App />
     </StrictMode>,
   );
 }
 
-void bootstrap();
+void start();

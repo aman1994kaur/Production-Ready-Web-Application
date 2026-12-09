@@ -1,90 +1,91 @@
+/**
+ * ONE ERROR TYPE FOR EVERY API PROBLEM
+ * ------------------------------------
+ * Many different things can go wrong with a request: no internet, a timeout, "not found",
+ * "you are not allowed", invalid form data, a server crash...
+ *
+ * Instead of each screen handling all of those differently, the HTTP client converts every
+ * failure into an `ApiError`. A screen then only needs to know:
+ *   - error.message → a sentence we can show the user
+ *   - error.status  → the HTTP status code (0 when the server was never reached)
+ *   - error.code    → a short machine-readable name such as 'NOT_FOUND'
+ *   - error.details → per-field validation messages (for forms)
+ */
 import type { FieldErrors } from './types';
 
-export type ApiErrorCode =
-  | 'NETWORK_ERROR'
-  | 'TIMEOUT'
-  | 'ABORTED'
-  | 'UNAUTHORIZED'
-  | 'FORBIDDEN'
-  | 'NOT_FOUND'
-  | 'CONFLICT'
-  | 'VALIDATION_ERROR'
-  | 'RATE_LIMITED'
-  | 'SERVER_ERROR'
-  | 'INVALID_RESPONSE'
-  | 'UNKNOWN'
-  // Backends may send domain-specific codes; keep the type open.
-  | (string & {});
-
-/** The single error type every caller of the API layer deals with. */
 export class ApiError extends Error {
-  readonly status: number;
-  readonly code: ApiErrorCode;
-  readonly details?: FieldErrors;
+  status: number;
+  code: string;
+  details?: FieldErrors;
 
-  constructor(params: {
-    status: number;
-    code: ApiErrorCode;
-    message: string;
-    details?: FieldErrors;
-  }) {
-    super(params.message);
+  constructor(status: number, code: string, message: string, details?: FieldErrors) {
+    super(message); // sets `this.message`
     this.name = 'ApiError';
-    this.status = params.status;
-    this.code = params.code;
-    this.details = params.details;
+    this.status = status;
+    this.code = code;
+    this.details = details;
   }
 
-  get isUnauthorized() {
-    return this.status === 401;
-  }
-
-  get isNotFound() {
+  /** True for "404 Not Found". */
+  get isNotFound(): boolean {
     return this.status === 404;
   }
 
-  /** Errors worth retrying automatically (transient, not caused by the request itself). */
-  get isRetryable() {
+  /**
+   * True for temporary problems that might succeed if we simply try again
+   * (no connection, timeout, too many requests, server error).
+   * We never retry things like "404" or "invalid data": trying again won't change the answer.
+   */
+  get isRetryable(): boolean {
     return ['NETWORK_ERROR', 'TIMEOUT', 'RATE_LIMITED', 'SERVER_ERROR'].includes(this.code);
   }
 }
 
+/** A "type guard": inside `if (isApiError(x))`, TypeScript knows `x` is an ApiError. */
 export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
 
-const DEFAULT_CODES: Record<number, ApiErrorCode> = {
-  400: 'VALIDATION_ERROR',
-  401: 'UNAUTHORIZED',
-  403: 'FORBIDDEN',
-  404: 'NOT_FOUND',
-  408: 'TIMEOUT',
-  409: 'CONFLICT',
-  422: 'VALIDATION_ERROR',
-  429: 'RATE_LIMITED',
-};
+/** Picks a default error code from an HTTP status number. */
+export function codeForStatus(status: number): string {
+  switch (status) {
+    case 400:
+    case 422:
+      return 'VALIDATION_ERROR';
+    case 401:
+      return 'UNAUTHORIZED';
+    case 403:
+      return 'FORBIDDEN';
+    case 404:
+      return 'NOT_FOUND';
+    case 408:
+      return 'TIMEOUT';
+    case 409:
+      return 'CONFLICT';
+    case 429:
+      return 'RATE_LIMITED';
+    default:
+      return status >= 500 ? 'SERVER_ERROR' : 'UNKNOWN';
+  }
+}
 
-const DEFAULT_MESSAGES: Partial<Record<ApiErrorCode, string>> = {
+/** Friendly sentences to show when the backend didn't send its own message. */
+const DEFAULT_MESSAGES: Record<string, string> = {
   NETWORK_ERROR: 'Unable to reach the server. Check your connection and try again.',
   TIMEOUT: 'The server took too long to respond. Please try again.',
   UNAUTHORIZED: 'Your session has expired. Please sign in again.',
   FORBIDDEN: 'You do not have permission to perform this action.',
   NOT_FOUND: 'The requested resource was not found.',
-  SERVER_ERROR: 'Something went wrong on our side. Please try again later.',
   RATE_LIMITED: 'Too many requests. Please wait a moment and try again.',
+  SERVER_ERROR: 'Something went wrong on our side. Please try again later.',
 };
 
-export function codeForStatus(status: number): ApiErrorCode {
-  return DEFAULT_CODES[status] ?? (status >= 500 ? 'SERVER_ERROR' : 'UNKNOWN');
-}
-
-export function defaultMessageFor(code: ApiErrorCode): string {
+export function defaultMessageFor(code: string): string {
   return DEFAULT_MESSAGES[code] ?? 'An unexpected error occurred.';
 }
 
-/** Human-readable message for any thrown value — use in UI error states. */
+/** Turns anything that was thrown into a message we can display. */
 export function getErrorMessage(error: unknown): string {
-  if (isApiError(error)) return error.message;
   if (error instanceof Error && error.message) return error.message;
-  return defaultMessageFor('UNKNOWN');
+  return 'An unexpected error occurred.';
 }

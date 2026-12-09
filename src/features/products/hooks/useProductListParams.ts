@@ -1,40 +1,54 @@
+/**
+ * LIST SETTINGS STORED IN THE URL
+ * -------------------------------
+ * The current search, filters, sort and page live in the address bar, e.g.
+ *   /products?search=desk&status=active&page=2
+ *
+ * Why the URL instead of useState?
+ *   - refreshing the page keeps your view
+ *   - you can copy the link and send it to someone
+ *   - the browser's Back button undoes a filter change
+ *
+ * This hook reads those values (with safe defaults) and gives an `update` function to change them.
+ */
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import type { SortOrder } from '@/lib/api';
-import { readEnum, readInt } from '@/lib/utils/searchParams';
+import { readInt, readOption } from '@/lib/utils/searchParams';
 import { PRODUCT_SORT_FIELDS, PRODUCT_STATUSES, type ProductListParams } from '../model/types';
 
-export const PAGE_SIZES = [10, 20, 50] as const;
-const SORT_ORDERS: readonly SortOrder[] = ['asc', 'desc'];
+export const PAGE_SIZES = [10, 20, 50];
+const SORT_ORDERS: SortOrder[] = ['asc', 'desc'];
 
+// Used when the URL doesn't say otherwise. Default values are left out of the URL to keep it short.
 const DEFAULTS = { page: 1, pageSize: 10, sortBy: 'updatedAt', sortOrder: 'desc' } as const;
 
-/**
- * List state (filters, sort, page) lives in the URL rather than a store:
- * links are shareable, back/forward works, and a refresh keeps the view.
- */
 export function useProductListParams() {
   const [searchParams, setSearchParams] = useSearchParams();
 
+  // Read the URL into a typed object. useMemo: only re-calculate when the URL changes.
   const params: ProductListParams = useMemo(
     () => ({
       page: readInt(searchParams, 'page', DEFAULTS.page),
-      pageSize: readInt(searchParams, 'pageSize', DEFAULTS.pageSize, { max: 100 }),
-      search: searchParams.get('search')?.trim() || undefined,
+      pageSize: readInt(searchParams, 'pageSize', DEFAULTS.pageSize, 100),
+      search: searchParams.get('search') || undefined,
       categoryId: searchParams.get('categoryId') || undefined,
-      status: readEnum(searchParams, 'status', PRODUCT_STATUSES),
-      sortBy: readEnum(searchParams, 'sortBy', PRODUCT_SORT_FIELDS, DEFAULTS.sortBy),
-      sortOrder: readEnum(searchParams, 'sortOrder', SORT_ORDERS, DEFAULTS.sortOrder),
+      status: readOption(searchParams, 'status', PRODUCT_STATUSES),
+      sortBy: readOption(searchParams, 'sortBy', PRODUCT_SORT_FIELDS) ?? DEFAULTS.sortBy,
+      sortOrder: readOption(searchParams, 'sortOrder', SORT_ORDERS) ?? DEFAULTS.sortOrder,
     }),
     [searchParams],
   );
 
-  /** Merge updates into the URL. Any change other than `page` resets to page 1. */
+  /**
+   * Change some settings, e.g. update({ status: 'active' }).
+   * Changing anything except the page goes back to page 1 (page 5 of the old results may not exist).
+   */
   const update = useCallback(
     (changes: Partial<ProductListParams>) => {
       setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
+        (current) => {
+          const next = new URLSearchParams(current);
           for (const [key, value] of Object.entries(changes)) {
             const isDefault = DEFAULTS[key as keyof typeof DEFAULTS] === value;
             if (value === undefined || value === '' || isDefault) next.delete(key);
@@ -43,12 +57,13 @@ export function useProductListParams() {
           if (!('page' in changes)) next.delete('page');
           return next;
         },
-        { replace: true },
+        { replace: true }, // don't add a browser-history entry for every key press
       );
     },
     [setSearchParams],
   );
 
+  /** Clear every filter. */
   const reset = useCallback(() => setSearchParams({}, { replace: true }), [setSearchParams]);
 
   const hasActiveFilters = Boolean(params.search || params.categoryId || params.status);

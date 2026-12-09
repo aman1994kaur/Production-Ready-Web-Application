@@ -1,11 +1,14 @@
+/**
+ * DASHBOARD CONTRACT: what GET /dashboard/summary returns.
+ * The numbers are calculated by the backend; the frontend only displays them.
+ */
 import { z } from 'zod';
 import { productSchema } from '@/features/products';
 
-/** Contract: GET /dashboard/summary. */
 export const dashboardSummarySchema = z.object({
   totalProducts: z.number().int(),
   activeProducts: z.number().int(),
-  totalInventoryValue: z.number(),
+  totalInventoryValue: z.number(), // sum of price × quantity
   lowStockCount: z.number().int(),
   outOfStockCount: z.number().int(),
   categoryBreakdown: z.array(
@@ -16,7 +19,6 @@ export const dashboardSummarySchema = z.object({
       inventoryValue: z.number(),
     }),
   ),
-  /** Products at or below their reorder level, most urgent first. */
-  lowStockProducts: z.array(productSchema),
+  lowStockProducts: z.array(productSchema), // most urgent first
 });
 export type DashboardSummary = z.infer<typeof dashboardSummarySchema>;

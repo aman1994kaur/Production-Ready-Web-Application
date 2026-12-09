@@ -1,3 +1,4 @@
+/** MOCK DASHBOARD ENDPOINT: calculates the summary numbers from the fake database. */
 import { delay, http } from 'msw';
 import { userFromRequest } from '../auth';
 import { db } from '../db';

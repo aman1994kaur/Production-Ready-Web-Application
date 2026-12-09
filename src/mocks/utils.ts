@@ -1,5 +1,11 @@
+/**
+ * Small helpers for writing mock handlers:
+ *   api('/products')       → the full URL, built exactly like the real HTTP client builds it
+ *   ok(data, { meta })     → a success response in our { data, meta } format
+ *   fail(404, code, msg)   → an error response in our { error: {...} } format
+ */
 import { HttpResponse } from 'msw';
-import type { ApiErrorEnvelope, FieldErrors, PaginationMeta } from '@/lib/api';
+import type { ApiErrorBody, FieldErrors, PaginationMeta } from '@/lib/api';
 import { apiUrl } from '@/lib/api';
 
 /** Full URL pattern for a handler, built exactly like the real client builds request URLs. */
@@ -11,7 +17,7 @@ export const ok = <T>(data: T, init?: { status?: number; meta?: PaginationMeta }
   });
 
 export const fail = (status: number, code: string, message: string, details?: FieldErrors) =>
-  HttpResponse.json<ApiErrorEnvelope>(
+  HttpResponse.json<ApiErrorBody>(
     { error: { code, message, ...(details && { details }) } },
     { status },
   );

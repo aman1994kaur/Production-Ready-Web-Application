@@ -1,3 +1,8 @@
+/**
+ * LOGIN PAGE (/login)
+ * After signing in, we send the user back to the page they originally wanted
+ * (RequireAuth saved it in `location.state.from`), or to the dashboard.
+ */
 import { Navigate, useLocation, useNavigate, type Location } from 'react-router';
 import { Card, FullPageSpinner } from '@/components/ui';
 import { env } from '@/config/env';
@@ -10,11 +15,13 @@ export function LoginPage() {
   const { status, expired } = useSession();
   const navigate = useNavigate();
   const location = useLocation();
+
   const from = (location.state as { from?: Location } | null)?.from;
-  const redirectTo = from ? `${from.pathname}${from.search}` : '/';
+  const goBackTo = from ? from.pathname + from.search : '/';
 
   if (status === 'unknown') return <FullPageSpinner label="Restoring session" />;
-  if (status === 'authenticated') return <Navigate to={redirectTo} replace />;
+  // Already signed in (e.g. opened /login in a new tab): skip the form.
+  if (status === 'authenticated') return <Navigate to={goBackTo} replace />;
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
@@ -28,6 +35,7 @@ export function LoginPage() {
           </div>
           <h1 className="text-2xl font-semibold text-slate-900">Sign in to {env.appName}</h1>
         </div>
+
         {expired && (
           <p
             role="status"
@@ -36,9 +44,12 @@ export function LoginPage() {
             Your session expired. Please sign in again.
           </p>
         )}
+
         <Card className="p-6">
-          <LoginForm onSuccess={() => navigate(redirectTo, { replace: true })} />
+          <LoginForm onSuccess={() => navigate(goBackTo, { replace: true })} />
         </Card>
+
+        {/* Only shown while using the fake API, so testers know which accounts exist. */}
         {env.enableMocks && (
           <div className="mt-6 rounded-lg border border-dashed border-slate-300 p-4 text-xs text-slate-600">
             <p className="mb-1 font-semibold">

@@ -1,25 +1,34 @@
+/**
+ * SESSION LIFECYCLE: log in, log out, renew tokens, restore after reload.
+ * ----------------------------------------------------------------------
+ * This is the ONLY file that saves tokens and updates the session store, which makes the
+ * login flow easy to follow:
+ *
+ *   login()          → call the API, save tokens, mark the user as signed in
+ *   logout()         → tell the API, forget tokens, mark as signed out
+ *   refreshTokens()  → swap the refresh token for fresh tokens (used when a request gets 401)
+ *   restoreSession() → on app start, try refreshTokens() so a page reload keeps you signed in
+ *   initAuth()       → connect refreshTokens() to the HTTP client (called once at startup)
+ */
 import { registerAuthHandlers, tokenStorage } from '@/lib/api';
 import { useSessionStore } from '../model/sessionStore';
 import type { AuthResponse, LoginRequest, User } from '../model/types';
 import { authApi } from './authApi';
 
-/**
- * Session lifecycle: the only place that writes tokens or the session store.
- * Components use the hooks in ../hooks, which call into here.
- */
+// `useSessionStore.getState()` reads the store outside React components.
+const session = () => useSessionStore.getState();
 
-function storeTokens(response: AuthResponse): void {
+function saveTokens(response: AuthResponse): void {
   tokenStorage.setTokens({
     accessToken: response.accessToken,
     refreshToken: response.refreshToken,
-    expiresAt: Date.now() + response.expiresIn * 1000,
   });
 }
 
 export async function login(credentials: LoginRequest): Promise<User> {
-  const response = await authApi.login(credentials);
-  storeTokens(response);
-  useSessionStore.getState().setAuthenticated(response.user);
+  const response = await authApi.login(credentials); // throws ApiError if the password is wrong
+  saveTokens(response);
+  session().setAuthenticated(response.user);
   return response.user;
 }
 
@@ -28,54 +37,58 @@ export async function logout(): Promise<void> {
   try {
     if (refreshToken) await authApi.logout({ refreshToken });
   } catch {
-    // Logging out locally must succeed even if the server call fails.
+    // Even if the server can't be reached, we still sign out locally.
   } finally {
+    // `finally` always runs, whether the try succeeded or failed.
     tokenStorage.clear();
-    useSessionStore.getState().setAnonymous();
+    session().setAnonymous();
   }
 }
 
+/** Returns true if we got new tokens, false if the user must sign in again. */
 export async function refreshTokens(): Promise<boolean> {
   const refreshToken = tokenStorage.getRefreshToken();
   if (!refreshToken) return false;
   try {
     const response = await authApi.refresh({ refreshToken });
-    storeTokens(response);
-    useSessionStore.getState().setAuthenticated(response.user);
+    saveTokens(response);
+    session().setAuthenticated(response.user);
     return true;
   } catch {
     return false;
   }
 }
 
-function expireSession(): void {
-  const wasAuthenticated = useSessionStore.getState().status === 'authenticated';
+/** Called by the HTTP client when a token could not be renewed. */
+function handleSessionExpired(): void {
+  const wasSignedIn = session().status === 'authenticated';
   tokenStorage.clear();
-  useSessionStore.getState().setAnonymous({ expired: wasAuthenticated });
+  session().setAnonymous(wasSignedIn); // the login page will say "Your session expired"
 }
 
-let restorePromise: Promise<void> | null = null;
+// React may call restoreSession() twice in development (StrictMode). We remember the first
+// call's promise and return it again, so the refresh request is only sent once.
+let restoreInProgress: Promise<void> | null = null;
 
-/** Restores a session from the stored refresh token. Safe to call more than once. */
 export function restoreSession(): Promise<void> {
-  restorePromise ??= (async () => {
-    const ok = await refreshTokens();
-    if (!ok) {
-      tokenStorage.clear();
-      useSessionStore.getState().setAnonymous();
-    }
-  })();
-  return restorePromise;
+  if (!restoreInProgress) {
+    restoreInProgress = refreshTokens().then((ok) => {
+      if (!ok) {
+        tokenStorage.clear();
+        session().setAnonymous();
+      }
+    });
+  }
+  return restoreInProgress;
 }
 
-/** Wires the HTTP client's 401 handling to this module. Call once at startup. */
 export function initAuth(): void {
-  registerAuthHandlers({ refresh: refreshTokens, onSessionExpired: expireSession });
+  registerAuthHandlers({ refresh: refreshTokens, onSessionExpired: handleSessionExpired });
 }
 
-/** Test helper: forget the memoised restore so each test starts clean. */
+/** Used by tests only: start every test signed out with a clean slate. */
 export function resetAuthForTests(): void {
-  restorePromise = null;
+  restoreInProgress = null;
   tokenStorage.clear();
   useSessionStore.setState({ status: 'unknown', user: null, expired: false });
 }

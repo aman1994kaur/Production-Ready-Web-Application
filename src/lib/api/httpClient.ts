@@ -1,205 +1,206 @@
+/**
+ * THE HTTP CLIENT: the ONLY place in the app that calls `fetch`.
+ * ------------------------------------------------------------
+ * Every feature (products, dashboard, auth...) talks to the backend through the small
+ * `http` object exported at the bottom of this file:
+ *
+ *     const product = await http.get('/products/123');
+ *     const created = await http.post('/products', { name: 'Desk', ... });
+ *
+ * Keeping this in one place means all requests behave the same way. For each request it:
+ *   1. builds the full URL (base URL from the environment + path + query string)
+ *   2. adds the login token in the "Authorization" header
+ *   3. gives up after a timeout so the screen never waits forever
+ *   4. if the server says 401 (token expired), gets a new token and tries once more
+ *   5. turns any failure into an `ApiError` (see apiError.ts)
+ *   6. unwraps the `{ data: ... }` envelope so callers receive just the data
+ *   7. optionally checks the data has the shape we expect (a "schema")
+ *
+ * To connect the real backend you change VITE_API_BASE_URL. Nothing else in the app changes.
+ */
 import type { z } from 'zod';
 import { env } from '@/config/env';
 import { ApiError, codeForStatus, defaultMessageFor } from './apiError';
 import { tokenStorage } from './tokenStorage';
-import type { ApiErrorEnvelope, Paginated, PaginationMeta, QueryParams } from './types';
-import { apiUrl, toSearchParams } from './url';
+import type { ApiErrorBody, Paginated, PaginationMeta, QueryParams } from './types';
+import { apiUrl, toQueryString } from './url';
 
-type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-
+/** Extra options a caller can pass with a request. All are optional. */
 export interface RequestOptions<T> {
-  method?: HttpMethod;
-  body?: unknown;
-  query?: QueryParams;
-  headers?: Record<string, string>;
-  signal?: AbortSignal;
-  /** Attach the bearer token and attempt a refresh on 401. Default: true. */
-  auth?: boolean;
-  /** Optional runtime schema for `data`; catches contract drift between frontend and backend. */
-  schema?: z.ZodType<T>;
-  timeoutMs?: number;
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  body?: unknown; // will be sent as JSON
+  query?: QueryParams; // becomes ?key=value in the URL
+  signal?: AbortSignal; // lets React Query cancel a request nobody needs any more
+  auth?: boolean; // send the token? true by default; false for login/refresh
+  schema?: z.ZodType<T>; // if given, the response data is checked against it
 }
 
-interface NormalisedResponse<T> {
-  data: T;
-  meta?: PaginationMeta;
-}
+// ---------------------------------------------------------------------------
+// Token refresh hooks
+// ---------------------------------------------------------------------------
+// This file must not depend on the "auth" feature (lower layers never import higher ones).
+// So instead the auth feature *gives* us two functions at startup via `registerAuthHandlers`.
 
-/**
- * Hooks the auth feature registers at startup. Keeping them injectable means this
- * module has no dependency on any feature, and tests can swap them freely.
- */
 interface AuthHandlers {
-  /** Obtain new tokens. Resolve true on success. */
+  /** Try to get a new access token. Returns true if it worked. */
   refresh: () => Promise<boolean>;
-  /** Called when the session cannot be recovered (refresh failed). */
+  /** Called when we could not get a new token: the user must sign in again. */
   onSessionExpired: () => void;
 }
 
 let authHandlers: AuthHandlers | null = null;
-let inFlightRefresh: Promise<boolean> | null = null;
 
 export function registerAuthHandlers(handlers: AuthHandlers | null): void {
   authHandlers = handlers;
 }
 
-/** Concurrent 401s share a single refresh call instead of stampeding the auth endpoint. */
-function refreshOnce(): Promise<boolean> {
+// If five requests fail with 401 at the same moment, we want ONE refresh call, not five.
+// So we remember the refresh that is already running and let everyone wait for it.
+let refreshInProgress: Promise<boolean> | null = null;
+
+function refreshTokenOnce(): Promise<boolean> {
   if (!authHandlers) return Promise.resolve(false);
-  inFlightRefresh ??= authHandlers.refresh().finally(() => {
-    inFlightRefresh = null;
-  });
-  return inFlightRefresh;
-}
-
-function isErrorEnvelope(value: unknown): value is ApiErrorEnvelope {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'error' in value &&
-    typeof (value as ApiErrorEnvelope).error?.message === 'string'
-  );
-}
-
-async function parseBody(response: Response): Promise<unknown> {
-  if (response.status === 204) return undefined;
-  const text = await response.text();
-  if (!text) return undefined;
-  const contentType = response.headers.get('content-type') ?? '';
-  if (!contentType.includes('json')) return text;
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new ApiError({
-      status: response.status,
-      code: 'INVALID_RESPONSE',
-      message: 'The server returned malformed JSON.',
+  if (!refreshInProgress) {
+    refreshInProgress = authHandlers.refresh().finally(() => {
+      refreshInProgress = null; // allow a new refresh next time
     });
   }
+  return refreshInProgress;
 }
 
-function toApiError(response: Response, body: unknown): ApiError {
-  if (isErrorEnvelope(body)) {
-    return new ApiError({
-      status: response.status,
-      code: body.error.code || codeForStatus(response.status),
-      message: body.error.message,
-      details: body.error.details,
-    });
-  }
-  const code = codeForStatus(response.status);
-  return new ApiError({ status: response.status, code, message: defaultMessageFor(code) });
+// ---------------------------------------------------------------------------
+// The main request function
+// ---------------------------------------------------------------------------
+
+interface ResponseData<T> {
+  data: T;
+  meta?: PaginationMeta;
 }
 
-/** Accepts both `{ data, meta }` envelopes and bare payloads, so either backend style works. */
-function unwrap<T>(body: unknown): NormalisedResponse<T> {
-  if (typeof body === 'object' && body !== null && 'data' in body) {
-    const { data, meta } = body as { data: T; meta?: PaginationMeta };
-    return { data, meta };
-  }
-  return { data: body as T };
-}
-
-function validate<T>(data: unknown, schema: z.ZodType<T> | undefined, url: string): T {
-  if (!schema) return data as T;
-  const result = schema.safeParse(data);
-  if (result.success) return result.data;
-  if (env.isDev)
-    console.error(`[api] Response from ${url} does not match contract`, result.error.issues);
-  throw new ApiError({
-    status: 200,
-    code: 'INVALID_RESPONSE',
-    message: 'The server response was not in the expected format.',
-  });
-}
-
-async function send<T>(
+async function request<T>(
   path: string,
-  options: RequestOptions<T>,
-  isRetry: boolean,
-): Promise<NormalisedResponse<T>> {
-  const { method = 'GET', body, query, headers, signal, auth = true, schema } = options;
-  const search = toSearchParams(query).toString();
-  const url = apiUrl(path) + (search ? `?${search}` : '');
+  options: RequestOptions<T> = {},
+  isRetry = false,
+): Promise<ResponseData<T>> {
+  const { method = 'GET', body, query, signal, auth = true, schema } = options;
 
-  const requestHeaders: Record<string, string> = { Accept: 'application/json', ...headers };
-  if (body !== undefined) requestHeaders['Content-Type'] = 'application/json';
+  // 1. Build the URL.
+  const queryString = toQueryString(query);
+  const url = apiUrl(path) + (queryString ? `?${queryString}` : '');
+
+  // 2. Build the headers.
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
   const token = tokenStorage.getAccessToken();
-  if (auth && token) requestHeaders.Authorization = `Bearer ${token}`;
+  if (auth && token) headers.Authorization = `Bearer ${token}`;
 
-  // Combine the caller's signal (e.g. React Query cancellation) with a timeout.
+  // 3. Timeout: an AbortController can cancel a fetch. We cancel it after N milliseconds,
+  //    and also if the caller's own signal (from React Query) is cancelled.
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, options.timeoutMs ?? env.apiTimeoutMs);
-  const onCallerAbort = () => controller.abort();
-  signal?.addEventListener('abort', onCallerAbort, { once: true });
+  }, env.apiTimeoutMs);
+  signal?.addEventListener('abort', () => controller.abort(), { once: true });
 
   let response: Response;
   try {
     response = await fetch(url, {
       method,
-      headers: requestHeaders,
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     });
   } catch {
-    if (timedOut)
-      throw new ApiError({ status: 0, code: 'TIMEOUT', message: defaultMessageFor('TIMEOUT') });
-    if (signal?.aborted)
-      throw new ApiError({ status: 0, code: 'ABORTED', message: 'Request was cancelled.' });
-    throw new ApiError({
-      status: 0,
-      code: 'NETWORK_ERROR',
-      message: defaultMessageFor('NETWORK_ERROR'),
-    });
+    // `fetch` only throws when no response arrived at all.
+    if (timedOut) throw new ApiError(0, 'TIMEOUT', defaultMessageFor('TIMEOUT'));
+    if (signal?.aborted) throw new ApiError(0, 'ABORTED', 'Request was cancelled.');
+    throw new ApiError(0, 'NETWORK_ERROR', defaultMessageFor('NETWORK_ERROR'));
   } finally {
     clearTimeout(timer);
-    signal?.removeEventListener('abort', onCallerAbort);
   }
 
+  // 4. Token expired? Get a new one and repeat the request once.
   if (response.status === 401 && auth && !isRetry) {
-    const refreshed = await refreshOnce();
-    if (refreshed) return send(path, options, true);
+    const refreshed = await refreshTokenOnce();
+    if (refreshed) return request(path, options, true);
     authHandlers?.onSessionExpired();
   }
 
-  const parsed = await parseBody(response);
-  if (!response.ok) throw toApiError(response, parsed);
-
-  const { data, meta } = unwrap<unknown>(parsed);
-  return { data: validate(data, schema, url), meta };
-}
-
-function request<T>(path: string, options: RequestOptions<T> = {}) {
-  return send<T>(path, options, false);
-}
-
-type Opts<T> = Omit<RequestOptions<T>, 'method' | 'body'>;
-
-/** The only way feature code talks to the backend. */
-export const http = {
-  get: async <T>(path: string, opts?: Opts<T>) => (await request<T>(path, opts)).data,
-  post: async <T>(path: string, body?: unknown, opts?: Opts<T>) =>
-    (await request<T>(path, { ...opts, method: 'POST', body })).data,
-  put: async <T>(path: string, body?: unknown, opts?: Opts<T>) =>
-    (await request<T>(path, { ...opts, method: 'PUT', body })).data,
-  patch: async <T>(path: string, body?: unknown, opts?: Opts<T>) =>
-    (await request<T>(path, { ...opts, method: 'PATCH', body })).data,
-  delete: async <T = void>(path: string, opts?: Opts<T>) =>
-    (await request<T>(path, { ...opts, method: 'DELETE' })).data,
-  /** GET a list endpoint that returns `{ data: T[], meta: PaginationMeta }`. */
-  getPage: async <T>(path: string, opts?: Opts<T[]>): Promise<Paginated<T>> => {
-    const { data, meta } = await request<T[]>(path, opts);
-    if (!meta) {
-      throw new ApiError({
-        status: 200,
-        code: 'INVALID_RESPONSE',
-        message: 'Paginated response is missing pagination metadata.',
-      });
+  // Read the body as JSON (a "204 No Content" response has no body).
+  const text = await response.text();
+  let json: unknown = undefined;
+  if (text) {
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = text; // not JSON; keep the raw text
     }
+  }
+
+  // 5. Any status outside 200–299 is an error.
+  if (!response.ok) {
+    const errorBody = json as Partial<ApiErrorBody> | undefined;
+    if (errorBody?.error?.message) {
+      // The backend sent our standard error format: use its code, message and field details.
+      const { code, message, details } = errorBody.error;
+      throw new ApiError(response.status, code || codeForStatus(response.status), message, details);
+    }
+    // Otherwise make up a sensible error from the status code.
+    const code = codeForStatus(response.status);
+    throw new ApiError(response.status, code, defaultMessageFor(code));
+  }
+
+  // 6. Unwrap { data, meta }. If the backend didn't use an envelope, use the body as it is.
+  const hasEnvelope = typeof json === 'object' && json !== null && 'data' in json;
+  const data = hasEnvelope ? (json as { data: unknown }).data : json;
+  const meta = hasEnvelope ? (json as { meta?: PaginationMeta }).meta : undefined;
+
+  // 7. Check the data has the shape we expect. If the backend changes a field name,
+  //    we find out here with a clear message instead of a crash somewhere in the UI.
+  if (schema) {
+    const checked = schema.safeParse(data);
+    if (!checked.success) {
+      console.error(
+        `[api] Response from ${url} does not match the expected shape`,
+        checked.error.issues,
+      );
+      throw new ApiError(
+        200,
+        'INVALID_RESPONSE',
+        'The server response was not in the expected format.',
+      );
+    }
+    return { data: checked.data, meta };
+  }
+  return { data: data as T, meta };
+}
+
+// ---------------------------------------------------------------------------
+// The public API: one short function per HTTP method.
+// ---------------------------------------------------------------------------
+
+type Options<T> = Omit<RequestOptions<T>, 'method' | 'body'>;
+
+export const http = {
+  get: async <T>(path: string, options?: Options<T>): Promise<T> =>
+    (await request(path, options)).data,
+
+  post: async <T>(path: string, body?: unknown, options?: Options<T>): Promise<T> =>
+    (await request(path, { ...options, method: 'POST', body })).data,
+
+  put: async <T>(path: string, body?: unknown, options?: Options<T>): Promise<T> =>
+    (await request(path, { ...options, method: 'PUT', body })).data,
+
+  delete: async <T = void>(path: string, options?: Options<T>): Promise<T> =>
+    (await request(path, { ...options, method: 'DELETE' })).data,
+
+  /** For list endpoints that return one page of items plus `meta`. */
+  getPage: async <T>(path: string, options?: Options<T[]>): Promise<Paginated<T>> => {
+    const { data, meta } = await request(path, options);
+    if (!meta)
+      throw new ApiError(200, 'INVALID_RESPONSE', 'The list response is missing page information.');
     return { items: data, meta };
   },
 };

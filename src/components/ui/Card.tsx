@@ -1,3 +1,7 @@
+/**
+ * CARD: a white box with a border and rounded corners that groups related content.
+ * Accepts any <div> props, so you can add padding etc.: <Card className="p-6">...</Card>
+ */
 import type { HTMLAttributes } from 'react';
 import { cn } from '@/lib/utils/cn';
 

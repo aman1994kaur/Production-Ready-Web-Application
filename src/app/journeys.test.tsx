@@ -6,7 +6,10 @@ import { apiUrl, tokenStorage } from '@/lib/api';
 import { server } from '@/mocks/server';
 import { renderApp, signInAs } from '@/test/utils';
 
-/** End-to-end style journeys through the real route tree, against the mock API. */
+/**
+ * USER JOURNEY TESTS: the whole app, step by step, like a real user:
+ * sign in, create a product, delete one, get blocked without permission, and so on.
+ */
 describe('user journeys', () => {
   it('redirects anonymous users to login, then back to where they were going', async () => {
     await restoreSession(); // no stored token → anonymous
@@ -91,7 +94,6 @@ describe('user journeys', () => {
     tokenStorage.setTokens({
       accessToken: 'mock.u_1.1',
       refreshToken: tokenStorage.getRefreshToken()!,
-      expiresAt: 0,
     });
     renderApp('/');
     expect(await screen.findByRole('heading', { name: /welcome back, ada/i })).toBeInTheDocument();
@@ -105,7 +107,7 @@ describe('user journeys', () => {
         HttpResponse.json({ error: { code: 'X', message: 'no' } }, { status: 401 }),
       ),
     );
-    tokenStorage.setTokens({ accessToken: 'mock.u_1.1', refreshToken: 'revoked', expiresAt: 0 });
+    tokenStorage.setTokens({ accessToken: 'mock.u_1.1', refreshToken: 'revoked' });
     renderApp('/');
     expect(
       await screen.findByText('Your session expired. Please sign in again.'),

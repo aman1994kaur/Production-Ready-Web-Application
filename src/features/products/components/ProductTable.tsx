@@ -1,4 +1,7 @@
-import { useMemo } from 'react';
+/**
+ * PRODUCT TABLE: tells the generic <DataTable> which columns to show for products.
+ */
+import { useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { DataTable, type Column, type SortState } from '@/components/ui';
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils/format';
@@ -12,7 +15,7 @@ interface ProductTableProps {
   isFetching: boolean;
   sort: SortState;
   onSortChange: (sort: SortState) => void;
-  empty: React.ReactNode;
+  empty: ReactNode;
 }
 
 export function ProductTable({
@@ -25,24 +28,26 @@ export function ProductTable({
 }: ProductTableProps) {
   const prefetch = usePrefetchProduct();
 
-  // Columns are stable across renders so the memoised DataTable only re-renders on data changes.
+  // useMemo: build the column list once instead of on every render.
   const columns = useMemo<Column<Product>[]>(
     () => [
       {
         id: 'name',
         header: 'Product',
         sortField: 'name',
-        cell: (p) => (
+        cell: (product) => (
           <div className="min-w-32">
             <Link
-              to={`/products/${p.id}`}
-              onMouseEnter={() => prefetch(p.id)}
-              onFocus={() => prefetch(p.id)}
+              to={`/products/${product.id}`}
+              // Start loading the detail page when the mouse or keyboard reaches the link.
+              onMouseEnter={() => prefetch(product.id)}
+              onFocus={() => prefetch(product.id)}
               className="hover:text-brand-700 focus-visible:outline-brand-600 font-medium text-slate-900 hover:underline focus-visible:outline-2"
             >
-              {p.name}
+              {product.name}
             </Link>
-            <div className="text-xs text-slate-500 md:hidden">{p.sku}</div>
+            {/* On phones the SKU column is hidden, so show the SKU under the name instead. */}
+            <div className="text-xs text-slate-500 md:hidden">{product.sku}</div>
           </div>
         ),
       },
@@ -51,25 +56,30 @@ export function ProductTable({
         header: 'SKU',
         sortField: 'sku',
         hideOnMobile: true,
-        cell: (p) => <code className="text-xs">{p.sku}</code>,
+        cell: (product) => <code className="text-xs">{product.sku}</code>,
       },
-      { id: 'category', header: 'Category', hideOnMobile: true, cell: (p) => p.categoryName },
+      {
+        id: 'category',
+        header: 'Category',
+        hideOnMobile: true,
+        cell: (product) => product.categoryName,
+      },
       {
         id: 'price',
         header: 'Price',
         sortField: 'price',
         align: 'right',
-        cell: (p) => formatCurrency(p.price),
+        cell: (product) => formatCurrency(product.price),
       },
       {
         id: 'quantity',
         header: 'Stock',
         sortField: 'quantity',
         align: 'right',
-        cell: (p) => (
+        cell: (product) => (
           <div className="flex flex-col items-end gap-1">
-            <span className="tabular-nums">{formatNumber(p.quantity)}</span>
-            <StockBadge product={p} />
+            <span className="tabular-nums">{formatNumber(product.quantity)}</span>
+            <StockBadge product={product} />
           </div>
         ),
       },
@@ -77,14 +87,14 @@ export function ProductTable({
         id: 'status',
         header: 'Status',
         hideOnMobile: true,
-        cell: (p) => <StatusBadge status={p.status} />,
+        cell: (product) => <StatusBadge status={product.status} />,
       },
       {
         id: 'updatedAt',
         header: 'Updated',
         sortField: 'updatedAt',
         hideOnMobile: true,
-        cell: (p) => formatDate(p.updatedAt),
+        cell: (product) => formatDate(product.updatedAt),
       },
     ],
     [prefetch],
@@ -95,7 +105,7 @@ export function ProductTable({
       caption="Products"
       columns={columns}
       rows={products}
-      getRowKey={(p) => p.id}
+      getRowKey={(product) => product.id}
       isLoading={isLoading}
       isFetching={isFetching}
       sort={sort}

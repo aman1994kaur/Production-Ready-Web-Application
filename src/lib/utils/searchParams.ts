@@ -1,33 +1,30 @@
-/** Helpers for reading typed values out of URLSearchParams. */
+/**
+ * Safely read values from the URL query string (the part after "?").
+ * Anyone can type anything into a URL, so we never trust it: we check and fall back to defaults.
+ */
 
+/** Reads a whole number, e.g. ?page=3 → 3. Returns `fallback` if missing or not a number. */
 export function readInt(
   params: URLSearchParams,
   key: string,
   fallback: number,
-  { min = 1, max = Number.MAX_SAFE_INTEGER } = {},
+  max = 1000,
 ): number {
-  const raw = Number.parseInt(params.get(key) ?? '', 10);
-  if (Number.isNaN(raw)) return fallback;
-  return Math.min(Math.max(raw, min), max);
+  const value = Number.parseInt(params.get(key) ?? '', 10);
+  if (Number.isNaN(value)) return fallback;
+  return Math.min(Math.max(value, 1), max); // keep it between 1 and max
 }
 
-export function readEnum<T extends string>(
+/**
+ * Reads a value only if it is one of the `allowed` options, e.g.
+ *   ?status=active  with allowed ['active','draft']  → 'active'
+ *   ?status=hacked  with allowed ['active','draft']  → undefined
+ */
+export function readOption<T extends string>(
   params: URLSearchParams,
   key: string,
   allowed: readonly T[],
-  fallback: T,
-): T;
-export function readEnum<T extends string>(
-  params: URLSearchParams,
-  key: string,
-  allowed: readonly T[],
-): T | undefined;
-export function readEnum<T extends string>(
-  params: URLSearchParams,
-  key: string,
-  allowed: readonly T[],
-  fallback?: T,
-) {
-  const raw = params.get(key);
-  return raw && (allowed as readonly string[]).includes(raw) ? (raw as T) : fallback;
+): T | undefined {
+  const value = params.get(key);
+  return allowed.find((option) => option === value);
 }

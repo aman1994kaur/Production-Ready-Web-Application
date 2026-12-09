@@ -1,3 +1,4 @@
+/** Unit tests for product rules: stock levels and form validation. */
 import { describe, expect, it } from 'vitest';
 import { emptyProductForm, formValuesToInput, productFormSchema } from './productForm';
 import { getStockLevel } from './stock';

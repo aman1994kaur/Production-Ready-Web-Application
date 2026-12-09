@@ -1,14 +1,16 @@
+/**
+ * CRASH PAGE: shown if a page throws an unexpected error while drawing,
+ * or a page's code fails to download (for example right after a new deployment).
+ */
 import { isRouteErrorResponse, useRouteError } from 'react-router';
 import { Button } from '@/components/ui';
 
-/** Last-resort boundary for render errors and failed lazy chunks (e.g. after a deploy). */
 export function RouteErrorPage() {
   const error = useRouteError();
-  const message = isRouteErrorResponse(error)
-    ? `${error.status} ${error.statusText}`
-    : error instanceof Error
-      ? error.message
-      : 'Unknown error';
+
+  let message = 'Unknown error';
+  if (isRouteErrorResponse(error)) message = `${error.status} ${error.statusText}`;
+  else if (error instanceof Error) message = error.message;
 
   return (
     <main

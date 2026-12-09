@@ -1,8 +1,15 @@
+/**
+ * FILTER BAR: search box + category and status dropdowns + "Clear filters".
+ * ------------------------------------------------------------------------
+ * The dropdowns update the URL immediately. The search box keeps its own text in local
+ * state (so typing feels instant) and only updates the URL 350ms after you stop typing
+ * (debouncing, see useDebouncedCallback), so we don't send a request per key press.
+ */
 import { useState } from 'react';
-import { Button, Input, Select } from '@/components/ui';
+import { Button, SelectField, TextField } from '@/components/ui';
 import { useDebouncedCallback } from '@/hooks/useDebouncedCallback';
 import { useCategories } from '../hooks/useProductQueries';
-import { STATUS_META } from '../model/stock';
+import { STATUS_LABELS } from '../model/stock';
 import { PRODUCT_STATUSES, type ProductListParams, type ProductStatus } from '../model/types';
 
 interface ProductFiltersProps {
@@ -18,85 +25,71 @@ export function ProductFilters({
   onReset,
   hasActiveFilters,
 }: ProductFiltersProps) {
-  const [search, setSearch] = useState(params.search ?? '');
+  const [searchText, setSearchText] = useState(params.search ?? '');
   const { data: categories, isLoading: categoriesLoading } = useCategories();
-  const commitSearch = useDebouncedCallback(
-    (value: string) => onChange({ search: value.trim() || undefined }),
+
+  const sendSearch = useDebouncedCallback(
+    (text: string) => onChange({ search: text.trim() || undefined }),
     350,
   );
 
-  const handleReset = () => {
-    commitSearch.cancel();
-    setSearch('');
-    onReset();
-  };
-
   return (
+    // role="search" marks this area as the page's search region for screen readers.
     <div role="search" className="flex flex-col gap-3 md:flex-row md:items-end">
-      <div className="flex-1">
-        <label htmlFor="product-search" className="mb-1.5 block text-sm font-medium text-slate-700">
-          Search
-        </label>
-        <Input
-          id="product-search"
-          type="search"
-          placeholder="Search by name or SKU"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            commitSearch.run(e.target.value);
-          }}
-        />
-      </div>
+      <TextField
+        label="Search"
+        type="search"
+        placeholder="Search by name or SKU"
+        wrapperClassName="flex-1"
+        value={searchText}
+        onChange={(event) => {
+          setSearchText(event.target.value); // update the box right away
+          sendSearch.run(event.target.value); // update the URL (and results) a moment later
+        }}
+      />
+
       <div className="grid grid-cols-2 gap-3 md:flex">
-        <div>
-          <label
-            htmlFor="product-category"
-            className="mb-1.5 block text-sm font-medium text-slate-700"
-          >
-            Category
-          </label>
-          <Select
-            id="product-category"
-            className="md:w-44"
-            value={params.categoryId ?? ''}
-            disabled={categoriesLoading}
-            onChange={(e) => onChange({ categoryId: e.target.value || undefined })}
-          >
-            <option value="">All categories</option>
-            {categories?.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div>
-          <label
-            htmlFor="product-status"
-            className="mb-1.5 block text-sm font-medium text-slate-700"
-          >
-            Status
-          </label>
-          <Select
-            id="product-status"
-            className="md:w-36"
-            value={params.status ?? ''}
-            onChange={(e) =>
-              onChange({ status: (e.target.value || undefined) as ProductStatus | undefined })
-            }
-          >
-            <option value="">All statuses</option>
-            {PRODUCT_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {STATUS_META[s].label}
-              </option>
-            ))}
-          </Select>
-        </div>
+        <SelectField
+          label="Category"
+          className="md:w-44"
+          value={params.categoryId ?? ''}
+          disabled={categoriesLoading}
+          onChange={(event) => onChange({ categoryId: event.target.value || undefined })}
+        >
+          <option value="">All categories</option>
+          {categories?.map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.name}
+            </option>
+          ))}
+        </SelectField>
+
+        <SelectField
+          label="Status"
+          className="md:w-36"
+          value={params.status ?? ''}
+          onChange={(event) =>
+            onChange({ status: (event.target.value || undefined) as ProductStatus | undefined })
+          }
+        >
+          <option value="">All statuses</option>
+          {PRODUCT_STATUSES.map((status) => (
+            <option key={status} value={status}>
+              {STATUS_LABELS[status].label}
+            </option>
+          ))}
+        </SelectField>
       </div>
+
       {hasActiveFilters && (
-        <Button variant="ghost" onClick={handleReset}>
+        <Button
+          variant="ghost"
+          onClick={() => {
+            sendSearch.cancel(); // drop a search that was about to be sent
+            setSearchText('');
+            onReset();
+          }}
+        >
           Clear filters
         </Button>
       )}

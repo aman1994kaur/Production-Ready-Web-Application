@@ -1,14 +1,18 @@
-import { useCallback, useState } from 'react';
+/**
+ * PRODUCTS LIST PAGE (/products)
+ * ------------------------------
+ * Puts the pieces together:
+ *   1. read list settings from the URL     (useProductListParams)
+ *   2. load that page of products          (useProducts)
+ *   3. show filters, the table and paging  (ProductFilters, ProductTable, Pagination)
+ *
+ * It handles every state: loading (skeleton rows), error (retry button),
+ * empty (different text if filters are active), and data.
+ */
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/layout/PageHeader';
-import {
-  buttonClasses,
-  Card,
-  EmptyState,
-  ErrorState,
-  Pagination,
-  type SortState,
-} from '@/components/ui';
+import { buttonClasses, Card, EmptyState, ErrorState, Pagination } from '@/components/ui';
 import { usePermission } from '@/features/auth';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { ProductFilters } from '../components/ProductFilters';
@@ -19,26 +23,41 @@ import type { ProductSortField } from '../model/types';
 
 export function ProductsPage() {
   useDocumentTitle('Products');
-  const canWrite = usePermission('products:write');
+  const canCreate = usePermission('products:write');
   const { params, update, reset, hasActiveFilters } = useProductListParams();
-  // Bumped on reset so the filter bar remounts and its local search text clears too.
-  const [filtersKey, setFiltersKey] = useState(0);
-  const resetFilters = useCallback(() => {
-    reset();
-    setFiltersKey((k) => k + 1);
-  }, [reset]);
   const { data, error, isPending, isFetching, isPlaceholderData, refetch } = useProducts(params);
 
-  const handleSort = useCallback(
-    (sort: SortState) => update({ sortBy: sort.field as ProductSortField, sortOrder: sort.order }),
-    [update],
-  );
+  // Changing a component's `key` makes React throw it away and create a fresh one.
+  // We use that to clear the search box when filters are reset from outside the filter bar.
+  const [filtersKey, setFiltersKey] = useState(0);
+  const resetFilters = () => {
+    reset();
+    setFiltersKey((key) => key + 1);
+  };
 
-  const newProductLink = canWrite ? (
+  const newProductLink = canCreate ? (
     <Link to="/products/new" className={buttonClasses('primary')}>
       + New product
     </Link>
   ) : null;
+
+  const emptyView = hasActiveFilters ? (
+    <EmptyState
+      title="No matching products"
+      description="Try a different search term or clear the filters."
+      action={
+        <button type="button" className={buttonClasses('secondary', 'sm')} onClick={resetFilters}>
+          Clear filters
+        </button>
+      }
+    />
+  ) : (
+    <EmptyState
+      title="No products yet"
+      description="Products you add will appear here."
+      action={newProductLink}
+    />
+  );
 
   return (
     <>
@@ -65,34 +84,16 @@ export function ProductsPage() {
           <ProductTable
             products={data?.items}
             isLoading={isPending}
+            // true while a new page loads behind the old one
             isFetching={isFetching && isPlaceholderData}
             sort={{ field: params.sortBy, order: params.sortOrder }}
-            onSortChange={handleSort}
-            empty={
-              hasActiveFilters ? (
-                <EmptyState
-                  title="No matching products"
-                  description="Try a different search term or clear the filters."
-                  action={
-                    <button
-                      type="button"
-                      className={buttonClasses('secondary', 'sm')}
-                      onClick={resetFilters}
-                    >
-                      Clear filters
-                    </button>
-                  }
-                />
-              ) : (
-                <EmptyState
-                  title="No products yet"
-                  description="Products you add will appear here."
-                  action={newProductLink}
-                />
-              )
+            onSortChange={(sort) =>
+              update({ sortBy: sort.field as ProductSortField, sortOrder: sort.order })
             }
+            empty={emptyView}
           />
         )}
+
         {data && data.meta.totalItems > 0 && (
           <div className="border-t border-slate-200 px-4 py-3">
             <Pagination

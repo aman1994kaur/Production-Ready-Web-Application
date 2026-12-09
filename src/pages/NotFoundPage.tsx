@@ -1,3 +1,4 @@
+/** 404 PAGE: shown for any URL that doesn't match a route. */
 import { Link } from 'react-router';
 import { buttonClasses, EmptyState } from '@/components/ui';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';

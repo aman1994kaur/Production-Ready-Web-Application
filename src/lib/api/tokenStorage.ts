@@ -1,54 +1,48 @@
 /**
- * Token persistence, isolated behind one interface so the strategy can change
- * (e.g. to httpOnly cookies set by the backend) without touching callers.
+ * WHERE WE KEEP THE LOGIN TOKENS
+ * ------------------------------
+ * After logging in, the backend gives us two "tokens" (long random strings):
  *
- * Current strategy:
- *  - access token: memory only (not readable by other tabs or persisted XSS payloads after reload)
- *  - refresh token: localStorage, so a page reload can silently restore the session
+ *  - accessToken:  sent with every request to prove who we are. Short-lived (e.g. 15 minutes).
+ *  - refreshToken: used only to ask for a NEW access token when the old one expires.
+ *
+ * Where we store them:
+ *  - accessToken  → in a normal JavaScript variable (memory). It disappears on page reload,
+ *                   which is safer because it is never written to disk.
+ *  - refreshToken → in the browser's localStorage, so that after a reload we can quietly
+ *                   get a new access token and keep the user signed in.
+ *
+ * Everything goes through this small object, so if the backend later prefers secure
+ * cookies instead, only this file needs to change. (See docs/adr/0005-token-handling.md.)
  */
+
 export interface AuthTokens {
   accessToken: string;
   refreshToken: string;
-  /** Epoch milliseconds at which the access token expires. */
-  expiresAt: number;
 }
 
-const REFRESH_KEY = 'stockpilot.refreshToken';
+const REFRESH_TOKEN_KEY = 'stockpilot.refreshToken';
 
+// Module-level variable: shared by everyone who imports this file, reset on page reload.
 let accessToken: string | null = null;
-let expiresAt = 0;
 
 export const tokenStorage = {
   getAccessToken(): string | null {
     return accessToken;
   },
+
   getRefreshToken(): string | null {
-    try {
-      return localStorage.getItem(REFRESH_KEY);
-    } catch {
-      return null;
-    }
+    return localStorage.getItem(REFRESH_TOKEN_KEY);
   },
-  /** True when the access token is missing or expires within `skewMs`. */
-  isAccessTokenExpired(skewMs = 30_000): boolean {
-    return !accessToken || Date.now() + skewMs >= expiresAt;
-  },
+
   setTokens(tokens: AuthTokens): void {
     accessToken = tokens.accessToken;
-    expiresAt = tokens.expiresAt;
-    try {
-      localStorage.setItem(REFRESH_KEY, tokens.refreshToken);
-    } catch {
-      // Storage may be unavailable (private mode); the session just won't survive a reload.
-    }
+    localStorage.setItem(REFRESH_TOKEN_KEY, tokens.refreshToken);
   },
+
+  /** Forget both tokens (used on logout or when the session can't be renewed). */
   clear(): void {
     accessToken = null;
-    expiresAt = 0;
-    try {
-      localStorage.removeItem(REFRESH_KEY);
-    } catch {
-      /* ignore */
-    }
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
   },
 };

@@ -1,3 +1,8 @@
+/**
+ * FAKE DATA for the mock API: 3 users (one per role), 5 categories and ~42 products.
+ * The products are generated with a fixed random seed, so every run produces the same data
+ * (tests rely on this).
+ */
 import type { Category, Product } from '@/features/products';
 import type { Role, User } from '@/features/auth';
 

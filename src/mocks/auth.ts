@@ -1,3 +1,8 @@
+/**
+ * FAKE TOKENS for the mock API. A token looks like "mock.<userId>.<expiry>".
+ * The frontend never reads inside tokens (a real backend's tokens are secret too); only this
+ * mock server decodes them, to know which user is calling and whether the token has expired.
+ */
 import { db, nextId, saveDb } from './db';
 
 /**

@@ -1,3 +1,7 @@
+/**
+ * PAGINATION: "Showing 1–10 of 42", a rows-per-page picker, and Prev/Next buttons.
+ * It doesn't load anything itself; it just tells the parent which page was chosen.
+ */
 import type { PaginationMeta } from '@/lib/api';
 import { formatNumber } from '@/lib/utils/format';
 import { Button } from './Button';
@@ -6,47 +10,48 @@ import { Select } from './fields';
 interface PaginationProps {
   meta: PaginationMeta;
   onPageChange: (page: number) => void;
-  onPageSizeChange?: (pageSize: number) => void;
-  pageSizeOptions?: readonly number[];
+  onPageSizeChange: (pageSize: number) => void;
+  pageSizeOptions: readonly number[];
 }
 
 export function Pagination({
   meta,
   onPageChange,
   onPageSizeChange,
-  pageSizeOptions = [10, 20, 50],
+  pageSizeOptions,
 }: PaginationProps) {
   const { page, pageSize, totalItems, totalPages } = meta;
-  const from = totalItems === 0 ? 0 : (page - 1) * pageSize + 1;
-  const to = Math.min(page * pageSize, totalItems);
+  // Which item numbers are on this page, e.g. page 2 of size 10 → items 11 to 20.
+  const firstItem = totalItems === 0 ? 0 : (page - 1) * pageSize + 1;
+  const lastItem = Math.min(page * pageSize, totalItems);
 
   return (
     <nav
       aria-label="Pagination"
       className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
     >
+      {/* aria-live="polite": screen readers read this out when it changes */}
       <p className="text-sm text-slate-600" aria-live="polite">
-        Showing <span className="font-medium">{formatNumber(from)}</span>–
-        <span className="font-medium">{formatNumber(to)}</span> of{' '}
-        <span className="font-medium">{formatNumber(totalItems)}</span>
+        Showing <strong>{formatNumber(firstItem)}</strong>–<strong>{formatNumber(lastItem)}</strong>{' '}
+        of <strong>{formatNumber(totalItems)}</strong>
       </p>
+
       <div className="flex items-center gap-2">
-        {onPageSizeChange && (
-          <label className="flex items-center gap-2 text-sm text-slate-600">
-            Rows
-            <Select
-              className="h-8 w-20"
-              value={pageSize}
-              onChange={(e) => onPageSizeChange(Number(e.target.value))}
-            >
-              {pageSizeOptions.map((size) => (
-                <option key={size} value={size}>
-                  {size}
-                </option>
-              ))}
-            </Select>
-          </label>
-        )}
+        <label className="flex items-center gap-2 text-sm text-slate-600">
+          Rows
+          <Select
+            className="h-8 w-20"
+            value={pageSize}
+            onChange={(e) => onPageSizeChange(Number(e.target.value))}
+          >
+            {pageSizeOptions.map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </Select>
+        </label>
+
         <Button
           variant="secondary"
           size="sm"

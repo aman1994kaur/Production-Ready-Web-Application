@@ -1,12 +1,23 @@
+/**
+ * APP LAYOUT: the frame around every signed-in page.
+ * --------------------------------------------------
+ *   - desktop: fixed sidebar on the left with navigation
+ *   - mobile:  a ☰ menu button that opens the navigation
+ *   - header:  current user's name/role and a "Sign out" button
+ *   - main:    the current page, rendered where <Outlet /> is
+ *
+ * <Suspense> shows a spinner while a lazily-loaded page's code is downloading.
+ */
 import { Suspense, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { NavLink, Outlet } from 'react-router';
 import { Button, FullPageSpinner } from '@/components/ui';
 import { env } from '@/config/env';
 import { useCurrentUser, useLogout } from '@/features/auth';
 import { cn } from '@/lib/utils/cn';
 
+// Add a new menu item here when you add a new section to the app.
 const NAV_ITEMS = [
-  { to: '/', label: 'Dashboard', end: true },
+  { to: '/', label: 'Dashboard', end: true }, // `end`: only active on exactly "/"
   { to: '/products', label: 'Products', end: false },
 ];
 
@@ -19,6 +30,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
           to={item.to}
           end={item.end}
           onClick={onNavigate}
+          // NavLink tells us if it matches the current URL, so we can highlight it.
           className={({ isActive }) =>
             cn(
               'focus-visible:outline-brand-600 rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-2',
@@ -50,11 +62,11 @@ function Brand() {
 export function AppLayout() {
   const user = useCurrentUser();
   const logout = useLogout();
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const location = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
     <div className="min-h-screen bg-slate-50">
+      {/* Invisible until focused with Tab: lets keyboard users jump past the menu. */}
       <a
         href="#main-content"
         className="sr-only z-50 rounded-lg bg-white px-4 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:shadow"
@@ -62,7 +74,7 @@ export function AppLayout() {
         Skip to content
       </a>
 
-      {/* Desktop sidebar */}
+      {/* Sidebar: hidden on small screens (`hidden`), shown from large screens up (`lg:flex`). */}
       <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col gap-6 border-r border-slate-200 bg-white px-3 py-5 lg:flex">
         <Brand />
         <Navigation />
@@ -70,14 +82,15 @@ export function AppLayout() {
 
       <div className="lg:pl-60">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6">
+          {/* Menu button + brand: only on small screens */}
           <div className="flex items-center gap-2 lg:hidden">
             <Button
               variant="ghost"
               size="sm"
               aria-label="Open navigation"
-              aria-expanded={mobileNavOpen}
+              aria-expanded={mobileMenuOpen}
               aria-controls="mobile-nav"
-              onClick={() => setMobileNavOpen((o) => !o)}
+              onClick={() => setMobileMenuOpen((open) => !open)}
             >
               <svg
                 className="size-5"
@@ -92,6 +105,7 @@ export function AppLayout() {
             </Button>
             <Brand />
           </div>
+
           <div className="ml-auto flex items-center gap-3">
             {user && (
               <div className="hidden text-right sm:block">
@@ -110,9 +124,9 @@ export function AppLayout() {
           </div>
         </header>
 
-        {mobileNavOpen && (
+        {mobileMenuOpen && (
           <div id="mobile-nav" className="border-b border-slate-200 bg-white p-3 lg:hidden">
-            <Navigation onNavigate={() => setMobileNavOpen(false)} />
+            <Navigation onNavigate={() => setMobileMenuOpen(false)} />
           </div>
         )}
 
@@ -121,8 +135,7 @@ export function AppLayout() {
           tabIndex={-1}
           className="mx-auto max-w-7xl px-4 py-6 focus:outline-none sm:px-6 lg:py-8"
         >
-          {/* Keyed by path so a slow lazy chunk on one page doesn't leave the previous page's fallback stuck. */}
-          <Suspense key={location.pathname.split('/')[1]} fallback={<FullPageSpinner />}>
+          <Suspense fallback={<FullPageSpinner />}>
             <Outlet />
           </Suspense>
         </main>

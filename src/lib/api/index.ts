@@ -1,8 +1,16 @@
+/**
+ * The "front door" of the API folder. Other files import from '@/lib/api'
+ * instead of reaching into individual files, so we can reorganise this folder freely.
+ */
 export { http, registerAuthHandlers } from './httpClient';
-export type { RequestOptions } from './httpClient';
 export { ApiError, isApiError, getErrorMessage } from './apiError';
-export type { ApiErrorCode } from './apiError';
 export { tokenStorage } from './tokenStorage';
-export type { AuthTokens } from './tokenStorage';
-export { apiUrl, toSearchParams } from './url';
-export type * from './types';
+export { apiUrl } from './url';
+export type {
+  FieldErrors,
+  ApiErrorBody,
+  Paginated,
+  PaginationMeta,
+  QueryParams,
+  SortOrder,
+} from './types';

@@ -1,3 +1,14 @@
+/**
+ * TOASTS: the small messages that pop up in the corner ("Product deleted.").
+ * -------------------------------------------------------------------------
+ * The list of visible toasts is GLOBAL state: any part of the app can add one, and the
+ * <Toaster> component (rendered once) displays them. We keep that list in a tiny
+ * Zustand "store". A store is just an object with data + functions that change the data;
+ * components that read from it re-render automatically when it changes.
+ *
+ * From anywhere (component, hook, or plain function):
+ *   toast.success('Saved!');   toast.error('Could not save');
+ */
 import { create } from 'zustand';
 
 export type ToastTone = 'success' | 'error' | 'info';
@@ -15,19 +26,22 @@ interface ToastState {
 }
 
 let nextId = 1;
-const AUTO_DISMISS_MS = 5000;
+const HIDE_AFTER_MS = 5000;
 
 export const useToastStore = create<ToastState>()((set, get) => ({
   toasts: [],
+
   push: (tone, message) => {
     const id = nextId++;
-    set((s) => ({ toasts: [...s.toasts.slice(-3), { id, tone, message }] }));
-    setTimeout(() => get().dismiss(id), AUTO_DISMISS_MS);
+    // Keep at most 4 toasts on screen: the 3 newest existing ones + this one.
+    set((state) => ({ toasts: [...state.toasts.slice(-3), { id, tone, message }] }));
+    setTimeout(() => get().dismiss(id), HIDE_AFTER_MS);
   },
-  dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+
+  dismiss: (id) => set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
 }));
 
-/** Imperative API usable from hooks, mutation callbacks and non-React code. */
+/** Short helpers so callers don't need to know about the store. */
 export const toast = {
   success: (message: string) => useToastStore.getState().push('success', message),
   error: (message: string) => useToastStore.getState().push('error', message),

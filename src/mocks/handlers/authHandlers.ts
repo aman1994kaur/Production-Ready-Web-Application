@@ -1,3 +1,9 @@
+/**
+ * MOCK AUTH ENDPOINTS: /auth/login, /auth/refresh, /auth/logout, /auth/me.
+ * MSW calls the matching function whenever the app sends one of these requests,
+ * and returns our fake response instead of going to a real server.
+ * `await delay()` adds a realistic pause in the browser (instant in tests).
+ */
 import { delay, http } from 'msw';
 import type { LoginRequest, RefreshRequest } from '@/features/auth/model/types';
 import { issueTokens, userFromRequest } from '../auth';
