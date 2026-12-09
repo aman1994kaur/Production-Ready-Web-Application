@@ -64,6 +64,24 @@ describe('user journeys', () => {
     ).toBeInTheDocument();
   });
 
+  it('edits a product and sees the change', async () => {
+    await signInAs('manager');
+    const { user, router } = renderApp('/products/prd_0001/edit');
+
+    const name = await screen.findByRole('textbox', { name: /name/i });
+    await waitFor(() => expect(name).not.toHaveValue(''));
+    await user.clear(name);
+    await user.type(name, 'USB-C Hub Pro');
+    await user.clear(screen.getByRole('spinbutton', { name: /quantity/i }));
+    await user.type(screen.getByRole('spinbutton', { name: /quantity/i }), '0');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByRole('heading', { name: 'USB-C Hub Pro' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/products/prd_0001');
+    expect(screen.getByText('Changes saved.')).toBeInTheDocument();
+    expect(screen.getByText('Out of stock')).toBeInTheDocument();
+  });
+
   it('deletes a product after confirmation', async () => {
     await signInAs('admin');
     const { user, router } = renderApp('/products/prd_0001');
