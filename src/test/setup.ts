@@ -23,6 +23,9 @@ if (!HTMLDialogElement.prototype.showModal) {
   };
 }
 
+// jsdom has no <canvas> drawing; axe-core probes it, so return null quietly instead of logging an error.
+HTMLCanvasElement.prototype.getContext = () => null;
+
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
   cleanup();

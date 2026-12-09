@@ -1,0 +1,3 @@
+# Runs before every `git commit`: lint and format only the files being committed.
+# If a problem can't be fixed automatically, the commit is stopped so you can fix it.
+npx lint-staged
