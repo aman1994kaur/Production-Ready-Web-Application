@@ -1,5 +1,7 @@
 # StockPilot
 
+> **New to React or TypeScript?** Start with [docs/LEARNING_GUIDE.md](docs/LEARNING_GUIDE.md). Every source file also begins with a plain-English comment explaining what it does.
+
 An inventory-management frontend: sign in, see stock health on a dashboard, and browse, search,
 filter, create, edit and delete products. It runs today against a mock API (MSW) and is built to
 switch to the real backend by changing one environment variable.
