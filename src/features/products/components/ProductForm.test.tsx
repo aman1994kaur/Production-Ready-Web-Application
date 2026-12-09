@@ -1,3 +1,4 @@
+/** Component tests for the product form: validation messages, submitted values, server errors. */
 import { screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
@@ -48,14 +49,11 @@ describe('ProductForm', () => {
   });
 
   it('maps server validation errors onto fields', async () => {
-    const onSubmit = vi.fn().mockRejectedValue(
-      new ApiError({
-        status: 422,
-        code: 'VALIDATION_ERROR',
-        message: 'Invalid',
-        details: { sku: ['This SKU is already in use'] },
-      }),
-    );
+    const onSubmit = vi
+      .fn()
+      .mockRejectedValue(
+        new ApiError(422, 'VALIDATION_ERROR', 'Invalid', { sku: ['This SKU is already in use'] }),
+      );
     const { user } = renderWithProviders(
       <ProductForm
         submitLabel="Save"

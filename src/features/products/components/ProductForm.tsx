@@ -1,14 +1,26 @@
+/**
+ * PRODUCT FORM: used by both the "New product" and "Edit product" pages.
+ * ---------------------------------------------------------------------
+ * The page passes in what's different (starting values, button text, what to do on submit),
+ * and the form handles fields, validation and error messages.
+ *
+ * Errors are shown in two ways:
+ *   1. Client-side: Zod rules (productFormSchema) run before anything is sent.
+ *   2. Server-side: if the API rejects the data (e.g. duplicate SKU), applyServerErrors puts
+ *      the message under the right field; any other failure is shown in a red banner.
+ */
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import { Button, FormField, Input, Select, Textarea } from '@/components/ui';
+import { Button, SelectField, TextAreaField, TextField } from '@/components/ui';
 import { getErrorMessage } from '@/lib/api';
 import { applyServerErrors } from '@/lib/forms/applyServerErrors';
 import { useCategories } from '../hooks/useProductQueries';
 import { emptyProductForm, productFormSchema, type ProductFormValues } from '../model/productForm';
-import { STATUS_META } from '../model/stock';
+import { STATUS_LABELS } from '../model/stock';
 import { PRODUCT_STATUSES } from '../model/types';
 
-const FIELDS = Object.keys(emptyProductForm) as (keyof ProductFormValues)[];
+// The names of all form fields, used to match server error details to fields.
+const FIELD_NAMES = Object.keys(emptyProductForm);
 
 interface ProductFormProps {
   defaultValues?: ProductFormValues;
@@ -28,20 +40,20 @@ export function ProductForm({
     register,
     handleSubmit,
     setError,
-    formState: { errors, isSubmitting, isDirty },
+    formState: { errors, isSubmitting },
   } = useForm<ProductFormValues>({
     resolver: zodResolver(productFormSchema),
     defaultValues,
-    mode: 'onTouched',
+    mode: 'onTouched', // validate a field once the user has left it
   });
 
+  // handleSubmit only calls our function if all client-side rules pass.
   const submit = handleSubmit(async (values) => {
     try {
       await onSubmit(values);
     } catch (error) {
-      if (!applyServerErrors(error, setError, FIELDS)) {
-        setError('root', { message: getErrorMessage(error) });
-      }
+      const placedOnFields = applyServerErrors(error, setError, FIELD_NAMES);
+      if (!placedOnFields) setError('root', { message: getErrorMessage(error) });
     }
   });
 
@@ -56,104 +68,97 @@ export function ProductForm({
         </div>
       )}
 
+      {/* Two columns on wider screens, one column on phones */}
       <div className="grid gap-5 md:grid-cols-2">
-        <FormField label="Name" required error={errors.name?.message}>
-          {(a) => <Input {...a} autoComplete="off" {...register('name')} />}
-        </FormField>
-        <FormField
+        <TextField
+          label="Name"
+          required
+          autoComplete="off"
+          error={errors.name?.message}
+          {...register('name')}
+        />
+
+        <TextField
           label="SKU"
           required
-          error={errors.sku?.message}
+          autoComplete="off"
+          className="uppercase"
           hint="Uppercase letters, digits and dashes"
+          error={errors.sku?.message}
+          // setValueAs: change the value before it's stored, here to UPPERCASE.
+          {...register('sku', { setValueAs: (value: string) => value.toUpperCase() })}
+        />
+
+        <SelectField
+          label="Category"
+          required
+          disabled={categoriesLoading}
+          error={errors.categoryId?.message}
+          {...register('categoryId')}
         >
-          {(a) => (
-            <Input
-              {...a}
-              autoComplete="off"
-              className="uppercase"
-              {...register('sku', { setValueAs: (v: string) => v.toUpperCase() })}
-            />
-          )}
-        </FormField>
-        <FormField label="Category" required error={errors.categoryId?.message}>
-          {(a) => (
-            <Select {...a} disabled={categoriesLoading} {...register('categoryId')}>
-              <option value="">{categoriesLoading ? 'Loading…' : 'Select a category'}</option>
-              {categories?.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-          )}
-        </FormField>
-        <FormField label="Status" required error={errors.status?.message}>
-          {(a) => (
-            <Select {...a} {...register('status')}>
-              {PRODUCT_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {STATUS_META[s].label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </FormField>
-        <FormField label="Price (USD)" required error={errors.price?.message}>
-          {(a) => (
-            <Input
-              {...a}
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              min="0"
-              {...register('price', { valueAsNumber: true })}
-            />
-          )}
-        </FormField>
+          <option value="">{categoriesLoading ? 'Loading…' : 'Select a category'}</option>
+          {categories?.map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.name}
+            </option>
+          ))}
+        </SelectField>
+
+        <SelectField label="Status" required error={errors.status?.message} {...register('status')}>
+          {PRODUCT_STATUSES.map((status) => (
+            <option key={status} value={status}>
+              {STATUS_LABELS[status].label}
+            </option>
+          ))}
+        </SelectField>
+
+        {/* valueAsNumber: store a number (19.99) instead of the text "19.99". */}
+        <TextField
+          label="Price (USD)"
+          required
+          type="number"
+          inputMode="decimal"
+          step="0.01"
+          min="0"
+          error={errors.price?.message}
+          {...register('price', { valueAsNumber: true })}
+        />
+
         <div className="grid grid-cols-2 gap-4">
-          <FormField label="Quantity" required error={errors.quantity?.message}>
-            {(a) => (
-              <Input
-                {...a}
-                type="number"
-                inputMode="numeric"
-                step="1"
-                min="0"
-                {...register('quantity', { valueAsNumber: true })}
-              />
-            )}
-          </FormField>
-          <FormField label="Reorder level" required error={errors.reorderLevel?.message}>
-            {(a) => (
-              <Input
-                {...a}
-                type="number"
-                inputMode="numeric"
-                step="1"
-                min="0"
-                {...register('reorderLevel', { valueAsNumber: true })}
-              />
-            )}
-          </FormField>
+          <TextField
+            label="Quantity"
+            required
+            type="number"
+            inputMode="numeric"
+            min="0"
+            error={errors.quantity?.message}
+            {...register('quantity', { valueAsNumber: true })}
+          />
+          <TextField
+            label="Reorder level"
+            required
+            type="number"
+            inputMode="numeric"
+            min="0"
+            error={errors.reorderLevel?.message}
+            {...register('reorderLevel', { valueAsNumber: true })}
+          />
         </div>
-        <FormField
+
+        <TextAreaField
           label="Description"
+          rows={4}
+          wrapperClassName="md:col-span-2"
           error={errors.description?.message}
-          className="md:col-span-2"
-        >
-          {(a) => <Textarea {...a} rows={4} {...register('description')} />}
-        </FormField>
+          {...register('description')}
+        />
       </div>
 
       <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:justify-end">
         <Button variant="secondary" onClick={onCancel} disabled={isSubmitting}>
           Cancel
         </Button>
-        <Button
-          type="submit"
-          loading={isSubmitting}
-          disabled={!isDirty && defaultValues !== emptyProductForm}
-        >
+        <Button type="submit" loading={isSubmitting}>
           {submitLabel}
         </Button>
       </div>

@@ -1,3 +1,7 @@
+/**
+ * NEW PRODUCT PAGE (/products/new)
+ * Shows an empty ProductForm. On success, opens the new product's detail page.
+ */
 import { Link, useNavigate } from 'react-router';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card } from '@/components/ui';
@@ -26,6 +30,7 @@ export function ProductCreatePage() {
           submitLabel="Create product"
           onCancel={() => navigate('/products')}
           onSubmit={async (values) => {
+            // mutateAsync returns a promise, so errors reach the form's try/catch.
             const product = await createProduct.mutateAsync(formValuesToInput(values));
             navigate(`/products/${product.id}`, { replace: true });
           }}

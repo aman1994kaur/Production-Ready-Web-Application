@@ -1,3 +1,8 @@
+/**
+ * Component tests for the products list page, using the mock API.
+ * We find elements the way a user would (by role and visible text), not by CSS classes,
+ * which also checks that the page is accessible.
+ */
 import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';

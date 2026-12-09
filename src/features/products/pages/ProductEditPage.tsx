@@ -1,3 +1,7 @@
+/**
+ * EDIT PRODUCT PAGE (/products/:id/edit)
+ * Loads the product, fills the ProductForm with its values, and saves changes.
+ */
 import { Link, useNavigate, useParams } from 'react-router';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card, ErrorState, FullPageSpinner } from '@/components/ui';

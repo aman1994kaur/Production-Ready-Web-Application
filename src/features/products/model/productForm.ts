@@ -1,7 +1,11 @@
+/**
+ * PRODUCT FORM RULES
+ * ------------------
+ * `productFormSchema` lists the validation rules for the create/edit form. Each rule has
+ * the message shown under the field when it fails. react-hook-form runs these rules for us.
+ */
 import { z } from 'zod';
 import { PRODUCT_STATUSES, type Product, type ProductInput } from './types';
-
-const num = (label: string) => z.number({ error: `${label} is required` });
 
 export const productFormSchema = z
   .object({
@@ -17,20 +21,27 @@ export const productFormSchema = z
       .max(120, 'Name is too long'),
     description: z.string().trim().max(1000, 'Description is too long'),
     categoryId: z.string().min(1, 'Choose a category'),
-    price: num('Price').min(0, 'Price cannot be negative').max(1_000_000, 'Price is too high'),
-    quantity: num('Quantity')
-      .int('Quantity must be a whole number')
-      .min(0, 'Quantity cannot be negative'),
-    reorderLevel: num('Reorder level').int('Must be a whole number').min(0, 'Cannot be negative'),
+    // An empty number box gives NaN ("not a number"); `error` sets the message for that case.
+    price: z.number({ error: 'Price is required' }).min(0, 'Price cannot be negative'),
+    quantity: z
+      .number({ error: 'Quantity is required' })
+      .int('Must be a whole number')
+      .min(0, 'Cannot be negative'),
+    reorderLevel: z
+      .number({ error: 'Reorder level is required' })
+      .int('Must be a whole number')
+      .min(0, 'Cannot be negative'),
     status: z.enum(PRODUCT_STATUSES),
   })
-  .refine((v) => v.status !== 'active' || v.price > 0, {
-    path: ['price'],
+  // A rule that looks at two fields together: active products must have a price.
+  .refine((values) => values.status !== 'active' || values.price > 0, {
+    path: ['price'], // show the message under the price field
     message: 'Active products need a price above zero',
   });
 
 export type ProductFormValues = z.infer<typeof productFormSchema>;
 
+/** Starting values for the "New product" form. */
 export const emptyProductForm: ProductFormValues = {
   sku: '',
   name: '',
@@ -42,12 +53,21 @@ export const emptyProductForm: ProductFormValues = {
   status: 'draft',
 };
 
+/** Existing product → form values (for the edit page). */
 export function productToFormValues(product: Product): ProductFormValues {
-  const { sku, name, description, categoryId, price, quantity, reorderLevel, status } = product;
-  return { sku, name, description, categoryId, price, quantity, reorderLevel, status };
+  return {
+    sku: product.sku,
+    name: product.name,
+    description: product.description,
+    categoryId: product.categoryId,
+    price: product.price,
+    quantity: product.quantity,
+    reorderLevel: product.reorderLevel,
+    status: product.status,
+  };
 }
 
-/** Form values → API request body. Kept explicit so form and contract can evolve separately. */
+/** Form values → request body for the API. Prices are rounded to whole cents. */
 export function formValuesToInput(values: ProductFormValues): ProductInput {
   return { ...values, price: Math.round(values.price * 100) / 100 };
 }

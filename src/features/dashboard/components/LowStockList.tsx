@@ -1,3 +1,4 @@
+/** NEEDS RESTOCKING: the products that are low or out of stock. */
 import { Link } from 'react-router';
 import { EmptyState } from '@/components/ui';
 import { StockBadge, type Product } from '@/features/products';
@@ -12,22 +13,24 @@ export function LowStockList({ products }: { products: Product[] }) {
       />
     );
   }
+
   return (
     <ul className="divide-y divide-slate-100">
-      {products.map((p) => (
-        <li key={p.id} className="flex items-center justify-between gap-3 py-3">
+      {products.map((product) => (
+        <li key={product.id} className="flex items-center justify-between gap-3 py-3">
           <div className="min-w-0">
             <Link
-              to={`/products/${p.id}`}
+              to={`/products/${product.id}`}
               className="block truncate text-sm font-medium text-slate-900 hover:underline"
             >
-              {p.name}
+              {product.name}
             </Link>
             <p className="text-xs text-slate-500">
-              {formatNumber(p.quantity)} left · reorder at {formatNumber(p.reorderLevel)}
+              {formatNumber(product.quantity)} left · reorder at{' '}
+              {formatNumber(product.reorderLevel)}
             </p>
           </div>
-          <StockBadge product={p} />
+          <StockBadge product={product} />
         </li>
       ))}
     </ul>
