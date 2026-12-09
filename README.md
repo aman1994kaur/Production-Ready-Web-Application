@@ -1,5 +1,7 @@
 # StockPilot
 
+[![CI](https://github.com/aman1994kaur/Production-Ready-Web-Application/actions/workflows/ci.yml/badge.svg)](https://github.com/aman1994kaur/Production-Ready-Web-Application/actions/workflows/ci.yml)
+
 > **New to React or TypeScript?** Start with [docs/LEARNING_GUIDE.md](docs/LEARNING_GUIDE.md). Every source file also begins with a plain-English comment explaining what it does.
 
 An inventory-management frontend: sign in, see stock health on a dashboard, and browse, search,
