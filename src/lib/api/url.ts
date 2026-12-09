@@ -1,19 +1,29 @@
+/**
+ * BUILDING REQUEST URLS
+ * ---------------------
+ * Turns a short path such as "/products" into a full address such as
+ * "https://api.example.com/v1/products", using the base URL from the environment.
+ */
 import { env } from '@/config/env';
 import type { QueryParams } from './types';
 
-/** Resolves an API path (e.g. "/products") to an absolute URL using the configured base URL. */
-export function apiUrl(path: string, base: string = env.apiBaseUrl): string {
-  const normalisedPath = path.startsWith('/') ? path : `/${path}`;
-  const absoluteBase = /^https?:\/\//i.test(base) ? base : `${window.location.origin}${base}`;
-  return `${absoluteBase}${normalisedPath}`;
+export function apiUrl(path: string): string {
+  const base = env.apiBaseUrl;
+  // A relative base like "/api/v1" is completed with the current site's address,
+  // e.g. "http://localhost:5173" + "/api/v1".
+  const fullBase = base.startsWith('http') ? base : window.location.origin + base;
+  return fullBase + path;
 }
 
-/** Serialises params, dropping empty values so URLs stay clean and cache keys stable. */
-export function toSearchParams(params: QueryParams = {}): URLSearchParams {
+/**
+ * Turns { page: 2, search: '' } into "page=2".
+ * Empty values are skipped so URLs stay short and tidy.
+ */
+export function toQueryString(params: QueryParams = {}): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null || value === '') continue;
+    if (value === undefined || value === '') continue;
     search.set(key, String(value));
   }
-  return search;
+  return search.toString();
 }

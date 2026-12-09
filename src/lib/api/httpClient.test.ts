@@ -1,3 +1,7 @@
+/**
+ * Tests for the HTTP client. `server.use(...)` replaces a mock endpoint for one test,
+ * so we can make the "server" return exactly the response (or failure) we want to check.
+ */
 import { http as mswHttp, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -91,7 +95,6 @@ describe('http client', () => {
     tokenStorage.setTokens({
       accessToken: 'abc',
       refreshToken: 'r',
-      expiresAt: Date.now() + 60_000,
     });
     const headers: (string | null)[] = [];
     server.use(
@@ -111,7 +114,6 @@ describe('http client', () => {
         tokenStorage.setTokens({
           accessToken: 'fresh',
           refreshToken: 'r2',
-          expiresAt: Date.now() + 60_000,
         });
         return true;
       });

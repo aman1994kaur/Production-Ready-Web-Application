@@ -1,27 +1,34 @@
+/**
+ * SHOWING BACKEND VALIDATION ERRORS NEXT TO FORM FIELDS
+ * -----------------------------------------------------
+ * Some checks can only be done by the server, e.g. "this SKU is already used".
+ * The server replies with:   { error: { details: { sku: ['This SKU is already in use'] } } }
+ *
+ * This helper takes that error and puts each message under the matching form field
+ * (using react-hook-form's `setError`). It returns true if it placed at least one message,
+ * so the form knows whether it still needs to show a general error banner.
+ */
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import { isApiError } from '@/lib/api';
 
-/**
- * Maps backend field errors (`error.details`) onto react-hook-form fields.
- * Returns true if at least one field error was applied, so the caller can
- * decide whether to also show a general error banner.
- */
-export function applyServerErrors<T extends FieldValues>(
+export function applyServerErrors<Values extends FieldValues>(
   error: unknown,
-  setError: UseFormSetError<T>,
-  knownFields: readonly Path<T>[],
+  setError: UseFormSetError<Values>,
+  fieldNames: string[],
 ): boolean {
   if (!isApiError(error) || !error.details) return false;
-  let applied = false;
+
+  let placedAny = false;
   for (const [field, messages] of Object.entries(error.details)) {
-    if ((knownFields as readonly string[]).includes(field) && messages[0]) {
+    if (fieldNames.includes(field) && messages[0]) {
+      // Move keyboard focus to the first field with a problem.
       setError(
-        field as Path<T>,
+        field as Path<Values>,
         { type: 'server', message: messages[0] },
-        { shouldFocus: !applied },
+        { shouldFocus: !placedAny },
       );
-      applied = true;
+      placedAny = true;
     }
   }
-  return applied;
+  return placedAny;
 }

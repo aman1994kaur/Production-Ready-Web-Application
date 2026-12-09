@@ -1,32 +1,41 @@
+/**
+ * ENVIRONMENT CONFIGURATION
+ * -------------------------
+ * Settings that change between environments (your laptop, tests, production) live in
+ * `.env.*` files at the project root, NOT in the code. For example the API address:
+ *   .env.development  → VITE_API_BASE_URL=/api/v1                      (fake mock API)
+ *   .env.production   → VITE_API_BASE_URL=https://api.example.com/v1    (real backend)
+ *
+ * Vite reads the right file for the current "mode" and puts the values on `import.meta.env`.
+ * Only variables starting with `VITE_` are made available to browser code.
+ *
+ * This file checks those values once at startup (using the Zod library) and exports a
+ * clean, typed `env` object. Every other file imports `env` from here instead of reading
+ * `import.meta.env` directly.
+ */
 import { z } from 'zod';
 
-/**
- * Validated, typed view of the build-time environment.
- * The app fails fast at startup if a required variable is missing or malformed,
- * instead of failing later with a confusing network error.
- */
+// Describe what each variable must look like. `z.coerce.number()` turns the text "15000" into 15000.
 const envSchema = z.object({
   VITE_APP_NAME: z.string().min(1).default('StockPilot'),
   VITE_API_BASE_URL: z.string().min(1),
   VITE_API_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
-  VITE_ENABLE_MOCKS: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((v) => v === 'true'),
+  VITE_ENABLE_MOCKS: z.enum(['true', 'false']).default('false'),
 });
 
-const parsed = envSchema.safeParse(import.meta.env);
+const result = envSchema.safeParse(import.meta.env);
 
-if (!parsed.success) {
-  throw new Error(`Invalid environment configuration:\n${z.prettifyError(parsed.error)}`);
+// Stop immediately with a clear message if something is missing or wrong.
+if (!result.success) {
+  throw new Error(`Invalid environment configuration:\n${z.prettifyError(result.error)}`);
 }
 
+const values = result.data;
+
 export const env = {
-  appName: parsed.data.VITE_APP_NAME,
-  apiBaseUrl: parsed.data.VITE_API_BASE_URL.replace(/\/+$/, ''),
-  apiTimeoutMs: parsed.data.VITE_API_TIMEOUT_MS,
-  enableMocks: parsed.data.VITE_ENABLE_MOCKS,
-  isDev: import.meta.env.DEV,
-  isProd: import.meta.env.PROD,
-  mode: import.meta.env.MODE,
-} as const;
+  appName: values.VITE_APP_NAME,
+  // Remove any trailing "/" so we can safely write `${apiBaseUrl}/products`.
+  apiBaseUrl: values.VITE_API_BASE_URL.replace(/\/+$/, ''),
+  apiTimeoutMs: values.VITE_API_TIMEOUT_MS,
+  enableMocks: values.VITE_ENABLE_MOCKS === 'true',
+};
