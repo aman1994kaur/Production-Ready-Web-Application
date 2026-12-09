@@ -12,7 +12,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: true,
-    chunkSizeWarningLimit: 400,
+    // Production chunks are well under this; only the demo build's mock-API chunk comes close.
+    chunkSizeWarningLimit: 500,
     rolldownOptions: {
       output: {
         // Framework code changes rarely; a separate chunk keeps it cached across app deploys.
@@ -34,6 +35,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    include: ['src/**/*.test.{ts,tsx}'], // browser tests in /e2e are run by Playwright instead
     css: false,
     restoreMocks: true,
     coverage: {
