@@ -1,3 +1,7 @@
+/**
+ * TOASTER: draws the toasts from toastStore in the bottom-right corner.
+ * Rendered once, in AppProviders. `aria-live` makes screen readers read new toasts aloud.
+ */
 import { cn } from '@/lib/utils/cn';
 import { useToastStore, type ToastTone } from './toastStore';
 
@@ -8,13 +12,13 @@ const toneClasses: Record<ToastTone, string> = {
 };
 
 export function Toaster() {
-  const toasts = useToastStore((s) => s.toasts);
-  const dismiss = useToastStore((s) => s.dismiss);
+  // Read only what we need from the store; this component re-renders when these change.
+  const toasts = useToastStore((state) => state.toasts);
+  const dismiss = useToastStore((state) => state.dismiss);
 
   return (
     <div
       aria-live="polite"
-      aria-relevant="additions"
       className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex flex-col items-center gap-2 p-4 sm:items-end"
     >
       {toasts.map((t) => (
@@ -31,7 +35,7 @@ export function Toaster() {
             type="button"
             onClick={() => dismiss(t.id)}
             aria-label="Dismiss notification"
-            className="focus-visible:outline-brand-600 rounded text-current opacity-60 hover:opacity-100 focus-visible:outline-2"
+            className="focus-visible:outline-brand-600 rounded opacity-60 hover:opacity-100 focus-visible:outline-2"
           >
             ✕
           </button>

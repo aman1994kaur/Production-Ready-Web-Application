@@ -1,6 +1,11 @@
+/*
+ * GLOBAL STYLES
+ * Tailwind CSS gives us small utility classes (p-4, text-sm, bg-white...) used directly in components.
+ * Below, `@theme` defines our design tokens: brand colours and fonts. Change a colour here and
+ * every `bg-brand-600`, `text-brand-700`, etc. in the app changes with it.
+ */
 @import 'tailwindcss';
 
-/* Design tokens. Components use these via Tailwind utilities (bg-brand-600, etc.). */
 @theme {
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --color-brand-50: oklch(0.962 0.018 272.3);
@@ -17,6 +22,7 @@
     color: var(--color-slate-900);
   }
 
+  /* Users who ask their OS for less motion get no animations. */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

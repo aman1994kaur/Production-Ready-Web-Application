@@ -1,3 +1,7 @@
+/**
+ * PAGE HEADER: the title row at the top of each page, with optional
+ * breadcrumb link above it ("← Products"), description below, and action buttons on the right.
+ */
 import type { ReactNode } from 'react';
 
 interface PageHeaderProps {
